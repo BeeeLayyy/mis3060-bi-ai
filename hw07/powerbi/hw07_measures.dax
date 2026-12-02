@@ -1,0 +1,206 @@
+// HW7 measures. Prerequisite: the 16 HW6 measures (Ending AUM, Ending AUM LY, Net Flows, ...)
+// are in _Measures. If ICE12.pbix does not have them yet, apply hw06/powerbi/measures.tmdl first.
+//
+// How to add these: DAX query view -> paste this file -> Run -> click
+// "Update model with changes" (or "Update model: Add new measure" above each MEASURE).
+// Then set the format strings listed in the comments, and put them in display folder "HW7".
+//
+// One calculated table is also needed (Modeling -> New table), for the waterfall:
+//
+//   Growth Component =
+//   DATATABLE ( "Component", STRING, "Sort", INTEGER, { { "Net Flows", 1 }, { "Market Change", 2 } } )
+//
+// then select Growth Component[Component] -> Column tools -> Sort by column -> Sort.
+// Leave it unrelated to everything (a disconnected table).
+
+DEFINE
+
+    // ---------------------------------------------------------------- required new measure
+    // format: \$#,0.00 (cards: display units Billions/Millions)
+    MEASURE _Measures[Market Change] =
+        ( [Ending AUM] - [Ending AUM LY] ) - [Net Flows]
+
+    // ---------------------------------------------------------------- helpers for the split
+    // format: \$#,0.00
+    MEASURE _Measures[AUM Change] =
+        [Ending AUM] - [Ending AUM LY]
+
+    // format: 0.0%   share of the year's AUM change that came from net new money
+    MEASURE _Measures[Flows Share of Growth] =
+        DIVIDE ( [Net Flows], [AUM Change] )
+
+    // format: 0.0%
+    MEASURE _Measures[Market Share of Growth] =
+        DIVIDE ( [Market Change], [AUM Change] )
+
+    // format: \$#,0.00   value for the waterfall (Category = Growth Component[Component])
+    MEASURE _Measures[Growth Component Value] =
+        SWITCH (
+            SELECTEDVALUE ( 'Growth Component'[Component] ),
+            "Net Flows", [Net Flows],
+            "Market Change", [Market Change]
+        )
+
+    // ---------------------------------------------------------------- Claude-assisted formatting measure
+    // Field value color for the tier and region bars (Format -> Bars -> Colors -> fx -> Field value).
+    // Accent only the segment with the highest Organic Growth Rate among the segments on the axis;
+    // everything else is neutral grey. One accent, colorblind-safe blue.
+    MEASURE _Measures[Organic Leader Color] =
+        VAR ThisRate = [Organic Growth Rate]
+        VAR TierOnAxis = ISINSCOPE ( dim_client[client_tier] )
+        VAR RegionOnAxis = ISINSCOPE ( dim_advisor[region] )
+        VAR BestRate =
+            SWITCH (
+                TRUE (),
+                TierOnAxis,   MAXX ( ALLSELECTED ( dim_client[client_tier] ), [Organic Growth Rate] ),
+                RegionOnAxis, MAXX ( ALLSELECTED ( dim_advisor[region] ), [Organic Growth Rate] )
+            )
+        RETURN
+            IF ( NOT ISBLANK ( ThisRate ) && ThisRate = BestRate, "#1F5FA8", "#B8BEC6" )
+
+    // Alpha card title on Page 2
+    MEASURE _Measures[Alpha Card Title] =
+        "AUM-Weighted Alpha: " & COALESCE ( [Alpha Signal], "n/a" )
+
+    // Font color for AUM YoY % in the Page 2 table (red when negative)
+    MEASURE _Measures[YoY Font Color] =
+        IF ( [AUM YoY %] < 0, "#C0392B", "#252423" )
+
+    // ---------------------------------------------------------------- dynamic insight titles
+    // Revised 2026-12-02 after the Part E critique: the first versions assumed AUM grew
+    // (wrong text when the year slicer is on 2022). 2024 output is unchanged.
+    MEASURE _Measures[Title Page 1] =
+        VAR Yr = SELECTEDVALUE ( dim_date[year] )
+        RETURN
+            IF (
+                ISBLANK ( [Ending AUM LY] ) || ISBLANK ( Yr ),
+                "Select one year to see where AUM growth came from",
+                IF (
+                    [AUM Change] >= 0,
+                    "AUM grew " & FORMAT ( [AUM YoY %], "0.0%" ) & " in " & Yr & ": markets drove "
+                        & FORMAT ( [Market Share of Growth], "0%" ) & ", net new money "
+                        & FORMAT ( [Flows Share of Growth], "0%" ),
+                    "AUM fell " & FORMAT ( - [AUM YoY %], "0.0%" ) & " in " & Yr & ": a "
+                        & FORMAT ( - [Market Change] / 1000000, "$#,0" ) & "M market loss outweighed "
+                        & FORMAT ( [Net Flows] / 1000000, "$#,0" ) & "M of net flows"
+                )
+            )
+
+    MEASURE _Measures[Title Tier Split] =
+        VAR Leader =
+            TOPN ( 1, ALLSELECTED ( dim_client[client_tier] ), [Organic Growth Rate], DESC )
+        VAR LeaderTier = MAXX ( Leader, dim_client[client_tier] )
+        VAR LeaderChange = MAXX ( Leader, [AUM Change] )
+        VAR FirmChange = CALCULATE ( [AUM Change], ALLSELECTED ( dim_client[client_tier] ) )
+        VAR FirmShare = CALCULATE ( [Flows Share of Growth], ALLSELECTED ( dim_client[client_tier] ) )
+        VAR FirmMarket = CALCULATE ( [Market Change], ALLSELECTED ( dim_client[client_tier] ) )
+        RETURN
+            IF (
+                FirmChange > 0 && LeaderChange > 0,
+                LeaderTier & " is the tier growing on new money: "
+                    & FORMAT ( MAXX ( Leader, [Flows Share of Growth] ), "0%" ) & " of its gain vs "
+                    & FORMAT ( FirmShare, "0%" ) & " firm-wide",
+                LeaderTier & " has the highest organic growth ("
+                    & FORMAT ( MAXX ( Leader, [Organic Growth Rate] ), "0.0%" ) & "); markets "
+                    & IF ( FirmMarket < 0, "cut ", "added " ) & FORMAT ( ABS ( FirmMarket ) / 1000000, "$#,0" )
+                    & "M across tiers"
+            )
+
+    MEASURE _Measures[Title Region Split] =
+        VAR T =
+            ADDCOLUMNS (
+                ALLSELECTED ( dim_advisor[region] ),
+                "@chg", [AUM Change], "@mc", [Market Change], "@nf", [Net Flows]
+            )
+        VAR Leader = TOPN ( 1, T, [@chg], DESC )
+        VAR LeaderChange = MAXX ( Leader, [@chg] )
+        VAR MarketLed = COUNTROWS ( FILTER ( T, [@mc] > 0 && [@mc] > [@nf] ) )
+        VAR N = COUNTROWS ( T )
+        RETURN
+            MAXX ( Leader, dim_advisor[region] )
+                & IF ( LeaderChange >= 0, " added the most AUM (", " had the smallest loss (" )
+                & FORMAT ( ABS ( LeaderChange ) / 1000000, "$#,0" ) & "M); "
+                & IF (
+                    MarketLed = N,
+                    "market gains drove every region",
+                    "market gains drove " & MarketLed & " of " & N & " regions"
+                )
+
+    // Ending AUM card title with the prior-year comparison (AUM YoY %)
+    MEASURE _Measures[Ending AUM Card Title] =
+        "Ending AUM  |  " & FORMAT ( [AUM YoY %], "+0.0%;-0.0%" ) & " vs last year"
+
+    // Page 2 dynamic subtitle (SELECTEDVALUE), shown in a card or as the visual subtitle
+    // (two decimals so it matches the Ending AUM card, Part E #3)
+    MEASURE _Measures[Subtitle Page 2] =
+        VAR Tier = SELECTEDVALUE ( dim_client[client_tier], "All tiers" )
+        VAR Yr = SELECTEDVALUE ( dim_date[year], "all years" )
+        RETURN
+            Tier & " clients, " & Yr & " | " & FORMAT ( [Ending Clients], "#,0" ) & " clients, "
+                & FORMAT ( [Ending AUM] / 1000000000, "$#,0.00" ) & "B" & " AUM"
+
+    // ---------------------------------------------------------------- dynamic alt text (fx)
+    // Format -> General -> Alt text -> fx -> Field value -> pick the measure.
+    MEASURE _Measures[Alt Card Ending AUM] =
+        "Card. Ending AUM " & FORMAT ( [Ending AUM] / 1000000000, "$#,0.00" ) & "B" & ", "
+            & FORMAT ( [AUM YoY %], "+0.0%;-0.0%" ) & " versus last year ("
+            & FORMAT ( [Ending AUM LY] / 1000000000, "$#,0.00" ) & "B" & ")."
+
+    MEASURE _Measures[Alt Card Net Flows] =
+        "Card. Net flows (deposits minus withdrawals) " & FORMAT ( [Net Flows] / 1000000, "$#,0.0" ) & "M" & "."
+
+    MEASURE _Measures[Alt Card Market Change] =
+        "Card. Market change " & FORMAT ( [Market Change] / 1000000000, "$#,0.00" ) & "B"
+            & ": AUM change not explained by net flows, including fees and other cash effects."
+
+    MEASURE _Measures[Alt Card Organic Growth] =
+        "Card. Organic growth rate " & FORMAT ( [Organic Growth Rate], "0.00%" )
+            & ", net flows divided by last year's ending AUM."
+
+    MEASURE _Measures[Alt Waterfall] =
+        "Waterfall of the AUM change. Net flows " & FORMAT ( [Net Flows] / 1000000, "$#,0.0" ) & "M"
+            & " plus market change " & FORMAT ( [Market Change] / 1000000000, "$#,0.00" ) & "B"
+            & " gives a total change of " & FORMAT ( [AUM Change] / 1000000000, "$#,0.00" ) & "B"
+            & ". Markets account for " & FORMAT ( [Market Share of Growth], "0%" ) & "."
+
+    MEASURE _Measures[Alt Tier Split] =
+        "Stacked bar of net flows and market change by client tier. "
+            & CONCATENATEX (
+                ALLSELECTED ( dim_client[client_tier] ),
+                dim_client[client_tier] & ": net flows " & FORMAT ( [Net Flows] / 1000000, "$#,0.0" ) & "M"
+                    & ", market change " & FORMAT ( [Market Change] / 1000000, "$#,0.0" ) & "M",
+                "; ",
+                [AUM Change], DESC
+            ) & "."
+
+    MEASURE _Measures[Alt Region Split] =
+        "Stacked bar of net flows and market change by advisor region. "
+            & CONCATENATEX (
+                ALLSELECTED ( dim_advisor[region] ),
+                dim_advisor[region] & ": net flows " & FORMAT ( [Net Flows] / 1000000, "$#,0.0" ) & "M"
+                    & ", market change " & FORMAT ( [Market Change] / 1000000, "$#,0.0" ) & "M",
+                "; ",
+                [AUM Change], DESC
+            ) & "."
+
+    MEASURE _Measures[Alt Page 2 Cards] =
+        [Subtitle Page 2] & ". Average AUM per client " & FORMAT ( [Avg AUM per Client], "$#,0" )
+            & ", fee yield " & FORMAT ( [Fee Yield (bps)], "0.0" ) & " bps, AUM-weighted alpha "
+            & FORMAT ( [AUM-Weighted Alpha], "0.00%" ) & " (" & [Alpha Signal] & ")."
+
+    MEASURE _Measures[Alt Page 2 Trend] =
+        "Line chart of month-end AUM for " & SELECTEDVALUE ( dim_client[client_tier], "all tiers" )
+            & ". Latest value " & FORMAT ( [Ending AUM] / 1000000000, "$#,0.00" ) & "B" & "."
+
+    MEASURE _Measures[Alt Page 2 Top 10] =
+        "Table of the 10 largest " & SELECTEDVALUE ( dim_client[client_tier], "" )
+            & " clients by ending AUM. They hold " & FORMAT ( [Top 10 Client Share], "0.0%" )
+            & " of the segment."
+
+// Quick test: 2024 should show "AUM grew 19.6% in 2024: markets drove 96%, net new money 4%";
+// 2022 should show "AUM fell 7.0% in 2022: a $778M market loss outweighed $76M of net flows"
+EVALUATE
+UNION (
+    CALCULATETABLE ( ROW ( "year", 2024, "Market Change", [Market Change], "Title Page 1", [Title Page 1], "Title Region Split", [Title Region Split] ), dim_date[year] = 2024 ),
+    CALCULATETABLE ( ROW ( "year", 2022, "Market Change", [Market Change], "Title Page 1", [Title Page 1], "Title Region Split", [Title Region Split] ), dim_date[year] = 2022 )
+)
