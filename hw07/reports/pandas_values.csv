@@ -1,0 +1,44 @@
+measure,slice,pandas_value
+Ending AUM,year=2024,12729572078.86
+Ending AUM LY,year=2024,10644971737.000002
+AUM YoY %,year=2024,0.19582957976434112
+Net Flows,year=2024,77513055.26000005
+Market Change,year=2024,2007087286.5999987
+Organic Growth Rate,year=2024,0.007281659094554347
+Ending AUM,tier=HNW|year=2024,2548521154.33
+Ending AUM LY,tier=HNW|year=2024,2130154150.42
+Net Flows,tier=HNW|year=2024,25227406.25999999
+Market Change,tier=HNW|year=2024,393139597.64999986
+Ending Clients,tier=HNW|year=2024,687
+Avg AUM per Client,tier=HNW|year=2024,3709637.77922853
+Fee Yield (bps),tier=HNW|year=2024,61.385719579402526
+AUM-Weighted Alpha,tier=HNW|year=2024,0.01398804282685563
+Alpha Signal,tier=HNW|year=2024,In line
+Ending AUM,tier=Retail|year=2024,533452497.89
+Ending AUM LY,tier=Retail|year=2024,447795648.66999996
+Net Flows,tier=Retail|year=2024,44184047.610000014
+Market Change,tier=Retail|year=2024,41472801.610000014
+Ending AUM,tier=UHNW|year=2024,9647598426.64
+Ending AUM LY,tier=UHNW|year=2024,8067021937.910001
+Net Flows,tier=UHNW|year=2024,8101601.390000001
+Market Change,tier=UHNW|year=2024,1572474887.3399985
+Ending AUM,region=Mid-Atlantic|year=2024,3763923872.0
+Ending AUM LY,region=Mid-Atlantic|year=2024,3142940677.46
+Net Flows,region=Mid-Atlantic|year=2024,22187226.95999998
+Market Change,region=Mid-Atlantic|year=2024,598795967.5799999
+Ending AUM,region=Midwest|year=2024,355799580.84
+Ending AUM LY,region=Midwest|year=2024,295338729.53
+Net Flows,region=Midwest|year=2024,1799229.6999999974
+Market Change,region=Midwest|year=2024,58661621.61000001
+Ending AUM,region=Northeast|year=2024,4530738631.379999
+Ending AUM LY,region=Northeast|year=2024,3795456741.84
+Net Flows,region=Northeast|year=2024,32200393.439999983
+Market Change,region=Northeast|year=2024,703081496.0999991
+Ending AUM,region=Southeast|year=2024,3064446334.69
+Ending AUM LY,region=Southeast|year=2024,2568402938.22
+Net Flows,region=Southeast|year=2024,16770096.179999992
+Market Change,region=Southeast|year=2024,479273300.29000026
+Ending AUM,region=West|year=2024,1014663659.95
+Ending AUM LY,region=West|year=2024,842832649.95
+Net Flows,region=West|year=2024,4556108.979999997
+Market Change,region=West|year=2024,167274901.02
