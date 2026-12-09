@@ -2,7 +2,7 @@
 
 MIS3060 Business Intelligence with AI | Brandon Le
 
-**Live app:** APP_URL_PENDING
+**Live app:** https://wildcat-insights-brandonle.streamlit.app/
 
 My Assignment 7 Power BI report (*Where did 2024 growth come from?*) rebuilt as a multi-page Streamlit app, extended with advisor and client drill-downs. Every KPI comes from a tested function in `wildcat/metrics.py` and matches my Assignment 6 verified values and the Assignment 7 Power BI export.
 
